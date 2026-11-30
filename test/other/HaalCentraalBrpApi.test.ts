@@ -1,5 +1,6 @@
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import { logger } from '../../src/app/code/Logger';
 import { HaalCentraalBrpApi } from '../../src/app/issue/HaalCentraalBrpApi';
 
 const axiosMock = new MockAdapter(axios);
@@ -17,6 +18,9 @@ beforeAll(() => {
   console.debug = jest.fn();
   console.error = jest.fn();
   console.time = jest.fn();
+  jest.spyOn(logger, 'info').mockImplementation();
+  jest.spyOn(logger, 'warn').mockImplementation();
+  jest.spyOn(logger, 'error').mockImplementation();
 
   process.env.HC_BRP_API_URL = 'hc-brp-endpoint';
   process.env.HC_MTLS_CLIENT_CERT_NAME = 'hc-cert';
@@ -504,6 +508,39 @@ describe('HaalCentraalBrpApi', () => {
       const result: any = await api.getBrpData('900026236');
       expect(result).not.toHaveProperty('error');
       expect(result.Persoon).toBeDefined();
+    });
+
+    test.each([
+      ['JaarDatum', { type: 'JaarDatum', jaar: 1970 }],
+      ['JaarMaandDatum', { type: 'JaarMaandDatum', jaar: 1970, maand: 5 }],
+      ['DatumOnbekend', { type: 'DatumOnbekend', onbekend: true }],
+      ['missing datum', undefined],
+    ])('returns no data for incomplete geboortedatum: %s', async (_name, datum) => {
+      const response = getHaalCentraalExampleResponse();
+      response.personen[0].geboorte.datum = datum;
+
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').reply(200, response);
+
+      const result: any = await api.getBrpData('900026236');
+      expect(result).toEqual({ error: 'Geboortedatum is onvolledig', incompleteBirthDate: true });
+    });
+
+    test('returns duurt te lang on timeout and logs the error', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').timeout();
+
+      const result: any = await api.getBrpData('900026236');
+      expect(result.error).toContain('duurt te lang');
+      expect(logger.error).toHaveBeenCalledWith('Haal Centraal BRP API request failed', { error: expect.stringContaining('timeout'), code: 'ECONNABORTED', status: undefined });
+    });
+
+    test('logs the status of a failed request without request details', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').reply(500);
+
+      await api.getBrpData('900026236');
+      expect(logger.error).toHaveBeenLastCalledWith('Haal Centraal BRP API request failed', { error: 'Request failed with status code 500', code: undefined, status: 500 });
     });
 
     test('returns error when verblijfplaats is not Adres', async () => {
