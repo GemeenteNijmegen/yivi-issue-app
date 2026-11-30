@@ -68,7 +68,7 @@ export class IssueRequestHandler {
       naam = brpData?.Persoon?.Persoonsgegevens?.Naam;
       if (brpData.error || !naam) {
         if (brpData.incompleteBirthDate) {
-          error = 'Het lukt nu niet om uw gegevens in Yivi te zetten. Dit komt omdat uw geboortedatum in de Basisregistratie Personen (BRP) niet volledig is. Neem hierover contact op met de gemeente waar u ingeschreven bent.';
+          error = 'Het lukt nu niet om uw gegevens in Yivi te zetten. Dit komt omdat uw geboortedatum in de Basisregistratie Personen (BRP) niet volledig is.';
         } else if (brpData.warning) {
           error = 'Het lukt nu niet om uw gegevens in Yivi te zetten. Dit komt omdat uw inschrijving in de Basisregistratie Personen (BRP) op \'Niet actief\' staat. Neem hierover contact op met de gemeente waar u ingeschreven bent.';
         } else if (brpData.error?.includes('duurt te lang')) {
