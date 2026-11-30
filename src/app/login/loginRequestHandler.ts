@@ -12,11 +12,15 @@ export async function handleLoginRequest(params: any, dynamoDBClient: DynamoDBCl
     return Response.redirect('/');
   }
   const state = OIDC.generateState();
+  const nonce = OIDC.generateNonce();
+  const codeVerifier = OIDC.generateCodeVerifier();
   await session.createSession({
     loggedin: { BOOL: false },
     state: { S: state },
+    nonce: { S: nonce },
+    code_verifier: { S: codeVerifier },
   });
-  const authUrl = OIDC.getLoginUrl(state);
+  const authUrl = OIDC.getLoginUrl(state, nonce, codeVerifier);
 
   const data = {
     title: 'Inloggen',
