@@ -89,9 +89,9 @@ export function planBackfill(days: StatRecord[], existing: StatRecord[], today: 
   for (const year of [...years].sort()) {
     if (year >= thisYear) continue;
     const hasDays = days.some(d => d.date.startsWith(`${year}-`));
-    const sum = hasDays ? fromDays('year', String(year)) : undefined;
-    if (sum && sum.missing.length == 0 && !sum.partial) {
-      write('year', String(year), sum.value);
+    const sumFromDays = hasDays ? fromDays('year', String(year)) : undefined;
+    if (sumFromDays && sumFromDays.missing.length == 0 && !sumFromDays.partial) {
+      write('year', String(year), sumFromDays.value);
     } else if (isShifted(year - 1)) {
       // The record one key lower holds this year, counted from Dec 31 of last year up to (but not) Dec 31.
       const value = old.get(`year#${year - 1}`)!.value + (dayValue.get(`${year}-12-31`) ?? 0) - (dayValue.get(`${year - 1}-12-31`) ?? 0);
@@ -100,11 +100,11 @@ export function planBackfill(days: StatRecord[], existing: StatRecord[], today: 
     } else if (isShifted(year)) {
       // Its value was moved up one key and the real count was overwritten (only 2023 in practice).
       // Estimate it from July-December of that year (the full months on record for 2023): average x 12, rounded to hundreds.
-      const months = existing.filter(r => r.type == 'month' && r.date >= `${year}-07` && r.date <= `${year}-12`);
-      if (months.length > 0) {
-        const average = months.reduce((sum, m) => sum + m.value, 0) / months.length;
+      const lastFullMonths = existing.filter(r => r.type == 'month' && r.date >= `${year}-07` && r.date <= `${year}-12`);
+      if (lastFullMonths.length > 0) {
+        const average = lastFullMonths.reduce((sum, m) => sum + m.value, 0) / lastFullMonths.length;
         write('year', String(year), Math.round(average * 12 / 100) * 100,
-          `estimated: average of ${months.length} month record(s) ${average.toFixed(1)} x 12, rounded to hundreds`);
+          `estimated: average of ${lastFullMonths.length} month record(s) ${average.toFixed(1)} x 12, rounded to hundreds`);
       } else {
         plan.deletes.push(old.get(`year#${year}`)!);
       }
@@ -159,7 +159,9 @@ async function main() {
     await client.send(new PutItemCommand({
       TableName: table,
       Item: {
-        type: { S: w.type }, date: { S: w.date }, value: { N: String(w.value) },
+        type: { S: w.type },
+        date: { S: w.date },
+        value: { N: String(w.value) },
         ...(w.type == 'year' ? { shiftFixed: { BOOL: true } } : {}),
       },
     }));
