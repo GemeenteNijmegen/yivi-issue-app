@@ -35,12 +35,14 @@ export async function handleRequest(
     return Response.redirect('/login');
   }
   const state = session.getValue('state');
+  const nonce = session.getValue('nonce');
+  const codeVerifier = session.getValue('code_verifier');
 
   try {
-    if (!params.code || !params.state) {
-      throw Error('Invalid request: code or state missing in request');
+    if (!params.code || !params.state || !state || !nonce || !codeVerifier) {
+      throw Error('Invalid request: code, state, nonce or code_verifier missing');
     }
-    const claims = await OIDC.authorize(params.code, state, params.state);
+    const claims = await OIDC.authorize(params.code, state, params.state, nonce, codeVerifier);
     await LogsUtil.logToCloudWatch(logsClient, 'TICK: DigiD', process.env.TICKEN_LOG_GROUP_NAME, process.env.TICKEN_LOG_STREAM_NAME);
     return await authenticate(session, claims);
   } catch (error: any) {

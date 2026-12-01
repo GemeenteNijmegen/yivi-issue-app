@@ -73,9 +73,11 @@ export class OpenIDConnect {
      * Get the login url for the OIDC-provider.
      * @param {string} state A string parameter that gets returned in the auth callback.
      * This should be checked before accepting the login response.
+     * @param {string} nonce A string parameter that ends up in the id_token, to be checked on the callback.
+     * @param {string} codeVerifier The PKCE code verifier, its S256 challenge is sent in the url.
      * @returns {string} the login url
      */
-  getLoginUrl(state: string) {
+  getLoginUrl(state: string, nonce: string, codeVerifier: string) {
     if (!this.issuer || !this.applicationBaseUrl || !this.oidcClientId) {
       throw Error('Client not (correctly) initalized!');
     }
@@ -90,6 +92,9 @@ export class OpenIDConnect {
       scope: this.oidcScope,
       resource: this.authBaseUrl,
       state: state,
+      nonce: nonce,
+      code_challenge: generators.codeChallenge(codeVerifier),
+      code_challenge_method: 'S256',
     });
     return authUrl;
   }
@@ -99,10 +104,13 @@ export class OpenIDConnect {
      * to complete the login flow.
      *
      * @param {string} code
-     * @param {string} state
+     * @param {string} state session state
+     * @param {string | false} returnedState state returned by the provider
+     * @param {string} nonce session nonce, verified against the id token
+     * @param {string} codeVerifier session PKCE code verifier
      * @returns {object | false} returns a claims object on succesful auth
      */
-  async authorize(code: string, state: string, returnedState: string | false) {
+  async authorize(code: string, state: string, returnedState: string | false, nonce: string, codeVerifier: string) {
     if (!this.issuer || !this.applicationBaseUrl || !this.oidcClientId) {
       throw Error('Client not (correctly) initialized!');
     }
@@ -115,15 +123,18 @@ export class OpenIDConnect {
       client_secret: client_secret,
       response_types: ['code'],
     });
-    const params = client.callbackParams(redirect_uri + '/?code=' + code + '&state=' + returnedState);
     if (state !== returnedState) {
       throw new Error('state does not match session state');
     }
     let tokenSet;
     try {
-      tokenSet = await client.callback(redirect_uri.toString(), params, { state: state });
+      tokenSet = await client.callback(
+        redirect_uri.toString(),
+        { code, state: returnedState || undefined },
+        { state, nonce, code_verifier: codeVerifier },
+      );
     } catch (err: any) {
-      throw new Error(`${err.error} ${err.error_description}`);
+      throw new Error(err.error ? `${err.error} ${err.error_description}` : err.message);
     }
     const claims = tokenSet.claims();
     if (claims.aud != this.oidcClientId) {
@@ -135,5 +146,13 @@ export class OpenIDConnect {
 
   generateState() {
     return generators.state();
+  }
+
+  generateNonce() {
+    return generators.nonce();
+  }
+
+  generateCodeVerifier() {
+    return generators.codeVerifier();
   }
 }
