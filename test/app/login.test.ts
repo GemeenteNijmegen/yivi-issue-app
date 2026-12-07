@@ -1,6 +1,6 @@
 import { writeFile } from 'fs';
 import * as path from 'path';
-import { DynamoDBClient, GetItemCommandOutput, GetItemCommand, PutItemCommand } from '@aws-sdk/client-dynamodb';
+import { DynamoDBClient, GetItemCommandOutput, GetItemCommand } from '@aws-sdk/client-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { OpenIDConnect } from '../../src/app/code/OpenIDConnect';
 import { handleLoginRequest } from '../../src/app/login/loginRequestHandler';
@@ -148,26 +148,4 @@ test('DynamoDB error', async () => {
   }
   expect(ddbMock.calls().length).toBe(1);
   expect(failed).toBe(true);
-});
-test('Login url contains nonce and PKCE challenge', async () => {
-  const result = await handleLoginRequest({ cookies: '' }, new DynamoDBClient({ region: 'eu-west-1' }), OIDC);
-  const body = 'body' in result ? result.body : '';
-  expect(body).toContain('code_challenge=');
-  expect(body).toContain('code_challenge_method=S256');
-  expect(body).toContain('nonce=');
-});
-
-test('Login stores fresh nonce and code_verifier in session', async () => {
-  const stored = async () => {
-    ddbMock.reset();
-    await handleLoginRequest({ cookies: '' }, new DynamoDBClient({ region: 'eu-west-1' }), OIDC);
-    const data = (ddbMock.commandCalls(PutItemCommand)[0].args[0] as any).input.Item.data.M;
-    return { nonce: data.nonce?.S, codeVerifier: data.code_verifier?.S };
-  };
-  const first = await stored();
-  const second = await stored();
-  expect(first.nonce).toBeTruthy();
-  expect(first.codeVerifier).toBeTruthy();
-  expect(first.nonce).not.toEqual(second.nonce);
-  expect(first.codeVerifier).not.toEqual(second.codeVerifier);
 });

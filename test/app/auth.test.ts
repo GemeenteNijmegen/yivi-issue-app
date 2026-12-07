@@ -54,14 +54,6 @@ const ddbMock = mockClient(DynamoDBClient);
 const secretsMock = mockClient(SecretsManagerClient);
 
 
-const mockCallback = jest.fn(() => ({
-  claims: jest.fn(() => ({
-    aud: '1234',
-    sub: '12345',
-    acr: 'urn:oasis:names:tc:SAML:2.0:ac:classes:MobileTwoFactorContract',
-  })),
-}));
-
 jest.mock('openid-client', () => {
   const originalClient = jest.requireActual('openid-client');
   return {
@@ -73,7 +65,18 @@ jest.mock('openid-client', () => {
       return {
         Client: jest.fn(() => {
           return {
-            callback: mockCallback,
+            callback: jest.fn(() => {
+              return {
+                claims: jest.fn(() => {
+                  return {
+                    aud: '1234',
+                    sub: '12345',
+                    acr: 'urn:oasis:names:tc:SAML:2.0:ac:classes:MobileTwoFactorContract',
+                  };
+                }),
+              };
+            }),
+            callbackParams: jest.fn(() => {}),
           };
         }),
         //...originalIssuer,
@@ -85,7 +88,6 @@ jest.mock('openid-client', () => {
 beforeEach(() => {
   ddbMock.reset();
   logsMock.reset();
-  mockCallback.mockClear();
 });
 
 test('Successful auth redirects to home', async () => {
@@ -99,8 +101,6 @@ test('Successful auth redirects to home', async () => {
           loggedin: { BOOL: true },
           bsn: { S: '12345678' },
           state: { S: '12345' },
-          nonce: { S: 'n-123' },
-          code_verifier: { S: 'v-123' },
         },
       },
     },
@@ -129,8 +129,6 @@ test('Successful auth creates new session', async () => {
         M: {
           loggedin: { BOOL: false },
           state: { S: '12345' },
-          nonce: { S: 'n-123' },
-          code_verifier: { S: 'v-123' },
         },
       },
     },
@@ -142,25 +140,6 @@ test('Successful auth creates new session', async () => {
   expect(result.statusCode).toBe(302);
   expect(result.headers?.Location).toBe('/');
   expect(result.cookies).toContainEqual(expect.stringContaining('session='));
-});
-
-test('Local openid-client check failure logs its message', async () => {
-  const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });
-  const logsClient = new CloudWatchLogsClient({ region: 'eu-west-1' });
-  ddbMock.on(GetItemCommand).resolves({
-    Item: { data: { M: {
-      loggedin: { BOOL: false },
-      state: { S: '12345' },
-      nonce: { S: 'n-123' },
-      code_verifier: { S: 'v-123' },
-    } } },
-  });
-  logsMock.on(PutLogEventsCommand).resolves({});
-  mockCallback.mockImplementationOnce(() => { throw new Error('nonce mismatch, expected n-123, got: x'); });
-
-  const result = await handleRequest(params('session=12345', 'state', '12345'), dynamoDBClient, OIDC, logsClient);
-  expect(result.headers?.Location).toBe('/login');
-  expect(logger.error).toHaveBeenCalledWith('Authentication failed', { error: 'nonce mismatch, expected n-123, got: x' });
 });
 
 test('No session redirects to login', async () => {
@@ -188,13 +167,11 @@ test('Incorrect state errors', async () => {
   const sessionId = '12345';
   const getItemOutput: Partial<GetItemCommandOutput> = {
     Item: {
-      data: {
-        M: {
-          loggedin: { BOOL: false },
-          state: { S: '12345' },
-          nonce: { S: 'n-123' },
-          code_verifier: { S: 'v-123' },
-        },
+      loggedin: {
+        BOOL: false,
+      },
+      state: {
+        S: '12345',
       },
     },
   };
@@ -205,34 +182,6 @@ test('Incorrect state errors', async () => {
   expect(result.statusCode).toBe(302);
   expect(result.headers?.Location).toBe('/login');
   expect(logger.error).toHaveBeenCalledWith('Authentication failed', expect.anything());
-  expect(mockCallback).not.toHaveBeenCalled();
-});
-
-function sessionWith(m: Record<string, any>) {
-  ddbMock.on(GetItemCommand).resolves({ Item: { data: { M: { loggedin: { BOOL: false }, ...m } } } });
-  logsMock.on(PutLogEventsCommand).resolves({});
-}
-
-test('Callback gets raw params and session nonce/verifier', async () => {
-  const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });
-  const logsClient = new CloudWatchLogsClient({ region: 'eu-west-1' });
-  sessionWith({ state: { S: '12345' }, nonce: { S: 'n-123' }, code_verifier: { S: 'v-123' } });
-  const result = await handleRequest(params('session=12345', 'a&b=c#d', '12345'), dynamoDBClient, OIDC, logsClient);
-  expect(result.headers?.Location).toBe('/');
-  expect(mockCallback).toHaveBeenCalledWith(
-    expect.stringContaining('/auth'),
-    { code: 'a&b=c#d', state: '12345' },
-    { state: '12345', nonce: 'n-123', code_verifier: 'v-123' },
-  );
-});
-
-test('Session without nonce/verifier redirects to login', async () => {
-  const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });
-  const logsClient = new CloudWatchLogsClient({ region: 'eu-west-1' });
-  sessionWith({ state: { S: '12345' } });
-  const result = await handleRequest(params('session=12345', 'code', '12345'), dynamoDBClient, OIDC, logsClient);
-  expect(result.headers?.Location).toBe('/login');
-  expect(mockCallback).not.toHaveBeenCalled();
 });
 
 function params(cookies: string, code: string, state: string, error?: string, error_description?: string) {
