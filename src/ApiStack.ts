@@ -1,5 +1,6 @@
 import {
   aws_secretsmanager,
+  Duration,
   Stack,
   StackProps,
   aws_ssm as SSM,
@@ -140,6 +141,7 @@ export class ApiStack extends Stack {
       tablePermissions: 'ReadWrite',
       applicationUrlBase: baseUrl,
       description: 'Home-lambda voor de YIVI issue-applicatie.',
+      timeout: Duration.seconds(20), // HC BRP call: 5s timeout + 1 retry
       criticality: props.configuration.criticality,
       environment: {
         MTLS_PRIVATE_KEY_ARN: secretMTLSPrivateKey.secretArn,
