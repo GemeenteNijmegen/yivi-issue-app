@@ -80,8 +80,8 @@ const project = new GemeenteNijmegenCdkApp({
 
   tsconfigDev: {
     compilerOptions: {
-      module: 'CommonJS',
-      moduleResolution: TypeScriptModuleResolution.NODE,
+      module: 'Node16',
+      moduleResolution: TypeScriptModuleResolution.NODE16,
       esModuleInterop: true,
       allowSyntheticDefaultImports: true,
     },
