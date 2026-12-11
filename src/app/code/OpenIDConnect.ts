@@ -129,7 +129,6 @@ export class OpenIDConnect {
         errorDescription: err.error_description,
         errorUri: err.error_uri,
         statusCode: err.response?.statusCode,
-        responseBody: err.response?.body?.toString(),
         name: err.name,
         message: err.message,
       });
