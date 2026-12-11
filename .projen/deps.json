@@ -15,10 +15,12 @@
     },
     {
       "name": "@types/jest",
+      "version": "^30",
       "type": "build"
     },
     {
       "name": "@types/node",
+      "version": "ts6.0",
       "type": "build"
     },
     {
@@ -71,10 +73,6 @@
       "type": "build"
     },
     {
-      "name": "jest",
-      "type": "build"
-    },
-    {
       "name": "jest-aws-client-mock",
       "type": "build"
     },
@@ -84,11 +82,17 @@
       "type": "build"
     },
     {
+      "name": "jest",
+      "version": "^30",
+      "type": "build"
+    },
+    {
       "name": "projen",
       "type": "build"
     },
     {
       "name": "ts-jest",
+      "version": "^29",
       "type": "build"
     },
     {
@@ -97,11 +101,12 @@
     },
     {
       "name": "typescript",
+      "version": "~6.0.0",
       "type": "build"
     },
     {
       "name": "axios",
-      "version": "^1.20.0",
+      "version": "$axios",
       "type": "override"
     },
     {
