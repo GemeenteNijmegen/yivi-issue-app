@@ -1,5 +1,6 @@
 import { AWS } from '@gemeentenijmegen/utils';
 import { Issuer, generators } from 'openid-client';
+import { logger } from './Logger';
 
 export class OpenIDConnect {
 
@@ -123,7 +124,15 @@ export class OpenIDConnect {
     try {
       tokenSet = await client.callback(redirect_uri.toString(), params, { state: state });
     } catch (err: any) {
-      throw new Error(`${err.error} ${err.error_description}`);
+      logger.error('Token exchange failed', {
+        error: err.error,
+        errorDescription: err.error_description,
+        errorUri: err.error_uri,
+        statusCode: err.response?.statusCode,
+        name: err.name,
+        message: err.message,
+      });
+      throw new Error(err.error ? `${err.error} ${err.error_description ?? err.message}` : err.message);
     }
     const claims = tokenSet.claims();
     if (claims.aud != this.oidcClientId) {

@@ -19,6 +19,7 @@ export interface ApiFunctionProps {
   ssmLogGroup?: string;
   lambdaInsightsExtensionArn: string;
   criticality: Criticality;
+  timeout?: Duration;
 }
 
 export class ApiFunction<T extends Lambda.Function> extends Construct {
@@ -38,6 +39,7 @@ export class ApiFunction<T extends Lambda.Function> extends Construct {
       code: Lambda.Code.fromInline('empty'), // Overwritten
       handler: 'index.handler', // Overwritten by apiFunction constructor
       memorySize: 512,
+      timeout: props.timeout,
       description: props.description,
       insightsVersion: Lambda.LambdaInsightsVersion.fromInsightVersionArn(props.lambdaInsightsExtensionArn),
       logRetention: retention,

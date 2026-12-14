@@ -2,8 +2,10 @@ import https from 'https';
 import { AWS, Bsn } from '@gemeentenijmegen/utils';
 import axios, { AxiosInstance } from 'axios';
 import { logger } from '../code/Logger';
+import { isRetryableError, TIMEOUT_ERROR_CODES } from '../code/RetryableErrors';
 
 const LANDCODE_NEDERLANDSE = '0001';
+const RETRY_DELAY_MS = 300;
 
 export class HaalCentraalBrpApi {
 
@@ -100,14 +102,14 @@ export class HaalCentraalBrpApi {
     this.client = axios.create({
       headers,
       httpsAgent: new https.Agent({ cert, key }),
-      timeout: 2000,
+      timeout: 5000,
     });
   }
 
   async getBrpData(bsn: string) {
     try {
       const aBsn = new Bsn(bsn);
-      const response = await this.client.post(this.endpoint, {
+      const request = {
         type: 'RaadpleegMetBurgerservicenummer',
         burgerservicenummer: [aBsn.bsn],
         fields: [
@@ -115,7 +117,18 @@ export class HaalCentraalBrpApi {
           'verblijfplaats', 'nationaliteiten', 'geslacht',
           'gemeenteVanInschrijving', 'overlijden',
         ],
-      });
+      };
+      let response;
+      try {
+        response = await this.client.post(this.endpoint, request);
+      } catch (error: any) {
+        if (!isRetryableError(error)) {
+          throw error;
+        }
+        logger.warn('Haal Centraal BRP API request failed, retrying once', { error: error.message, code: error.code, status: error.response?.status });
+        await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
+        response = await this.client.post(this.endpoint, request);
+      }
 
       const data = response.data;
       if (!data?.personen || data.personen.length === 0) {
@@ -159,7 +172,7 @@ export class HaalCentraalBrpApi {
     } catch (error: any) {
       // Never log the error object itself: an axios error contains the BSN, API key and mTLS private key
       logger.error('Haal Centraal BRP API request failed', { error: error.message, code: error.code, status: error.response?.status });
-      if (error.code === 'ECONNABORTED') {
+      if (TIMEOUT_ERROR_CODES.includes(error.code)) {
         return { error: 'Het ophalen van gegevens duurt te lang.' };
       }
       return { error: error.message };

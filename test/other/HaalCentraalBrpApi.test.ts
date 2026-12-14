@@ -29,7 +29,18 @@ beforeAll(() => {
 
 beforeEach(() => {
   axiosMock.reset();
+  jest.useFakeTimers();
 });
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+// Run the retry delay without waiting for it
+async function settle<T>(promise: Promise<T>): Promise<T> {
+  await jest.runAllTimersAsync();
+  return promise;
+}
 
 /**
  * Helper to create and initialize the HaalCentraalBrpApi
@@ -530,16 +541,60 @@ describe('HaalCentraalBrpApi', () => {
       const api = await getHaalCentraalBrpApi();
       axiosMock.onPost('hc-brp-endpoint').timeout();
 
-      const result: any = await api.getBrpData('900026236');
+      const result: any = await settle(api.getBrpData('900026236'));
       expect(result.error).toContain('duurt te lang');
       expect(logger.error).toHaveBeenCalledWith('Haal Centraal BRP API request failed', { error: expect.stringContaining('timeout'), code: 'ECONNABORTED', status: undefined });
+    });
+
+    test('retries once on a 5xx and succeeds', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').replyOnce(503).onPost('hc-brp-endpoint').reply(200, getHaalCentraalExampleResponse());
+
+      const result: any = await settle(api.getBrpData('900026236'));
+      expect(result).not.toHaveProperty('error');
+      expect(axiosMock.history.post.length).toBe(2);
+    });
+
+    test('does not retry on a 4xx', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').reply(400);
+
+      const result: any = await api.getBrpData('900026236');
+      expect(result).toHaveProperty('error');
+      expect(axiosMock.history.post.length).toBe(1);
+    });
+
+    test('does not retry on a 501', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').reply(501);
+
+      await api.getBrpData('900026236');
+      expect(axiosMock.history.post.length).toBe(1);
+    });
+
+    test('retries once on a timeout and succeeds', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').timeoutOnce().onPost('hc-brp-endpoint').reply(200, getHaalCentraalExampleResponse());
+
+      const result: any = await settle(api.getBrpData('900026236'));
+      expect(result).not.toHaveProperty('error');
+      expect(axiosMock.history.post.length).toBe(2);
+    });
+
+    test('gives up after one retry when the API keeps failing', async () => {
+      const api = await getHaalCentraalBrpApi();
+      axiosMock.onPost('hc-brp-endpoint').reply(503);
+
+      const result: any = await settle(api.getBrpData('900026236'));
+      expect(result).toHaveProperty('error');
+      expect(axiosMock.history.post.length).toBe(2);
     });
 
     test('logs the status of a failed request without request details', async () => {
       const api = await getHaalCentraalBrpApi();
       axiosMock.onPost('hc-brp-endpoint').reply(500);
 
-      await api.getBrpData('900026236');
+      await settle(api.getBrpData('900026236'));
       expect(logger.error).toHaveBeenLastCalledWith('Haal Centraal BRP API request failed', { error: 'Request failed with status code 500', code: undefined, status: 500 });
     });
 
@@ -559,7 +614,7 @@ describe('HaalCentraalBrpApi', () => {
       const api = await getHaalCentraalBrpApi();
       axiosMock.onPost('hc-brp-endpoint').timeout();
 
-      const result: any = await api.getBrpData('900026236');
+      const result: any = await settle(api.getBrpData('900026236'));
       expect(result).toHaveProperty('error');
     });
 
@@ -575,7 +630,7 @@ describe('HaalCentraalBrpApi', () => {
       const api = await getHaalCentraalBrpApi();
       axiosMock.onPost('hc-brp-endpoint').reply(500);
 
-      const result: any = await api.getBrpData('900026236');
+      const result: any = await settle(api.getBrpData('900026236'));
       expect(result).toHaveProperty('error');
     });
 
